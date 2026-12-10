@@ -168,6 +168,7 @@
                     icon: 'ph-stethoscope',
                     active: true, // 標記為當前頁面
                     subItems: [
+                        { id: 'settlement115', label: '115年度結算 (1/8截止)' },
                         { id: 'sop', label: '執行作業 SOP' },
                         { id: 'money', label: '經費與核銷' },
                         { id: 'docs', label: '表單與寄送' },
@@ -428,6 +429,731 @@
             ]
         };
 
+        const SIGN_FORMS = [
+            {
+                id: 'A01',
+                label: 'A01 民眾FOBT簽收單',
+                shortDesc: '糞便潛血篩檢民眾領取 $300 簽名用',
+                options: [
+                    { name: "紙本簽名通用版", url: "https://drive.google.com/file/d/1M3pEVWqnisWfgbUb-CmCDnVHaPscwM2I/view?usp=drive_link" },
+                    { name: "病人標籤貼 / 無須填電話", url: "https://drive.google.com/file/d/19ygxpEjvDb_3-cU8KK9zZnQ2ujsDdIf0/view?usp=drive_link" },
+                    { name: "病人標籤貼 / 填電話", url: "https://drive.google.com/file/d/14K6GKTywYpRyTEOeWK2phBzWZuB3G32a/view?usp=drive_link" },
+                    { name: "有框QRCode框 / 病人標籤貼 / 無須填電話", url: "https://drive.google.com/file/d/19ygxpEjvDb_3-cU8KK9zZnQ2ujsDdIf0/view?usp=drive_link" }
+                ]
+            },
+            {
+                id: 'A02',
+                label: 'A02 民眾大腸鏡簽收單',
+                shortDesc: '陽性轉診完成大腸鏡領取 $300 簽名用',
+                options: [
+                    { name: "紙本簽名通用版", url: "https://drive.google.com/file/d/1yUxTCCXwuruxn14bStgH3lJ38lSTLZKN/view?usp=drive_link" },
+                    { name: "病人標籤貼 / 無須填電話", url: "https://drive.google.com/file/d/1fb7aqSARVKPDx-KCn7vhGBxXfgAGuLfA/view?usp=drive_link" },
+                    { name: "病人標籤貼 / 填電話", url: "https://drive.google.com/file/d/1GFkZKbHsEir8hN0Ix87hJ8Ow6BeEgEqo/view?usp=drive_link" }
+                ]
+            }
+        ];
+
+        const BANK_INFO = {
+            bank: '玉山銀行（808）東台南分行',
+            account: '0761968235057',
+            holder: '社團法人台南市醫師公會'
+        };
+
+        const MAILING_INFO = {
+            zip: '700-015',
+            address: '台南市中西區民生路一段82號2樓',
+            recipient: '台南市醫師公會 愛腸篩計畫小組 收',
+            phone: '06-2083662',
+            email: 'tma.nckuh@gmail.com',
+            lineName: '深耕計畫-臺南愛(AI)腸篩',
+            lineId: '@776qjbre',
+            lineUrl: 'https://lin.ee/ca9byaV'
+        };
+
+        // 數字轉繁體中文財務大寫（用於 B01 / B02 金額填寫）
+        const toChineseCurrency = (num) => {
+            const n = Math.floor(Number(num) || 0);
+            if (n <= 0) return '零元';
+            const digits = ['零', '壹', '貳', '參', '肆', '伍', '陸', '柒', '捌', '玖'];
+            const units = ['', '拾', '佰', '仟'];
+            const bigUnits = ['', '萬', '億'];
+
+            const convertSection = (sec) => {
+                let str = '';
+                let zeroFlag = false;
+                for (let i = 0; i < 4; i++) {
+                    const d = sec % 10;
+                    if (d === 0) {
+                        if (str !== '' && !zeroFlag) zeroFlag = true;
+                    } else {
+                        str = digits[d] + units[i] + (zeroFlag ? '零' : '') + str;
+                        zeroFlag = false;
+                    }
+                    sec = Math.floor(sec / 10);
+                }
+                return str;
+            };
+
+            let result = '';
+            let temp = n;
+            let unitIdx = 0;
+            let needZero = false;
+            while (temp > 0) {
+                const sec = temp % 10000;
+                if (sec === 0) {
+                    if (result !== '') needZero = true;
+                } else {
+                    let secStr = convertSection(sec);
+                    if (needZero) {
+                        secStr += '零';
+                        needZero = false;
+                    }
+                    if (sec < 1000 && Math.floor(temp / 10000) > 0) {
+                        secStr = '零' + secStr;
+                    }
+                    result = secStr + bigUnits[unitIdx] + result;
+                }
+                temp = Math.floor(temp / 10000);
+                unitIdx++;
+            }
+            return result + '元';
+        };
+
+        const SETTLEMENT_IMAGES = [
+            {
+                id: 'chart',
+                tabLabel: '01 流程圖',
+                title: '經費結算與核銷流程圖',
+                src: './images/settlement115/03_flowchart.png'
+            },
+            {
+                id: 'flow',
+                tabLabel: '02 核銷步驟',
+                title: '經費結算與核銷流程',
+                src: './images/settlement115/01_flow.png'
+            },
+            {
+                id: 'calc',
+                tabLabel: '03 金額試算',
+                title: '核銷金額怎麼算？',
+                src: './images/settlement115/02_calc.png'
+            }
+        ];
+
+        // --- 診所 / 醫院表單切換元件（僅於需要下載表單處顯示） ---
+        const DocTypeToggle = ({ docSubTab, setDocSubTab }) => (
+            <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200 flex-shrink-0">
+                <button
+                    type="button"
+                    onClick={() => setDocSubTab('clinic')}
+                    className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all ${docSubTab === 'clinic' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                >
+                    診所表單
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setDocSubTab('hospital')}
+                    className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all ${docSubTab === 'hospital' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                >
+                    醫院表單
+                </button>
+            </div>
+        );
+
+        // --- Inline Form Download Buttons (收斂色彩，白底細框＋單色圖示) ---
+        const InlineFormLinks = ({ formId, docSubTab }) => {
+            const docs = docSubTab === 'clinic' ? CLINIC_DOCS : HOSPITAL_DOCS;
+            const form = formId === 'envelope'
+                ? { id: '信封封面', name: '寄件信封封面', pdf: docs.envelope.pdf, docx: docs.envelope.docx }
+                : docs.forms.find(f => f.id === formId);
+            if (!form) return null;
+            const isHospitalTemplate = docSubTab === 'hospital' && (formId === 'B01' || formId === 'B02');
+
+            return (
+                <div className="flex flex-wrap items-center gap-2">
+                    {form.pdf && (
+                        <a
+                            href={form.pdf}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-sm font-medium transition-colors"
+                        >
+                            <i className="ph-bold ph-file-pdf text-red-600 mr-1.5"></i> PDF
+                        </a>
+                    )}
+                    {form.docx && (
+                        <a
+                            href={form.docx}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-sm font-medium transition-colors"
+                        >
+                            <i className="ph-bold ph-file-doc text-blue-600 mr-1.5"></i> Word
+                        </a>
+                    )}
+                    {isHospitalTemplate && (
+                        <span className="text-sm text-slate-500">（以醫院方收據為主，此為範本）</span>
+                    )}
+                </div>
+            );
+        };
+
+        // --- 115年度經費結算與核銷專區（五分鐘閱讀節奏重設計） ---
+        const Settlement115Section = ({ docSubTab, setDocSubTab }) => {
+            const [activeImgIdx, setActiveImgIdx] = useState(0);
+            const [receivedInput, setReceivedInput] = useState('15000');
+            const [fitCountInput, setFitCountInput] = useState('20');
+            const [coloCountInput, setColoCountInput] = useState('0');
+            const [copiedKey, setCopiedKey] = useState('');
+            const [lightboxIdx, setLightboxIdx] = useState(null);
+            const [openSignId, setOpenSignId] = useState(null);
+
+            useEffect(() => {
+                if (lightboxIdx === null) return;
+                const prevOverflow = document.body.style.overflow;
+                document.body.style.overflow = 'hidden';
+                const onKeyDown = (e) => {
+                    if (e.key === 'Escape') setLightboxIdx(null);
+                    if (e.key === 'ArrowRight') setLightboxIdx((prev) => (prev + 1) % SETTLEMENT_IMAGES.length);
+                    if (e.key === 'ArrowLeft') setLightboxIdx((prev) => (prev - 1 + SETTLEMENT_IMAGES.length) % SETTLEMENT_IMAGES.length);
+                };
+                window.addEventListener('keydown', onKeyDown);
+                return () => {
+                    document.body.style.overflow = prevOverflow;
+                    window.removeEventListener('keydown', onKeyDown);
+                };
+            }, [lightboxIdx]);
+
+            const parseNonNegInt = (val) => {
+                const n = parseInt(val, 10);
+                return Number.isNaN(n) || n < 0 ? 0 : n;
+            };
+
+            const receivedAmount = parseNonNegInt(receivedInput);
+            const fitCount = parseNonNegInt(fitCountInput);
+            const coloCount = parseNonNegInt(coloCountInput);
+            const totalCount = fitCount + coloCount;
+            const patientActualAmount = totalCount * 300;
+            const clinicRewardAmount = totalCount * 300;
+            const balanceAmount = receivedAmount - patientActualAmount;
+
+            const statusType = totalCount === 0 && receivedAmount === 0
+                ? 'empty'
+                : balanceAmount > 0
+                    ? 'surplus'
+                    : balanceAmount === 0
+                        ? 'exact'
+                        : 'advance';
+
+            const copyText = (text, key) => {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).then(() => {
+                        setCopiedKey(key);
+                        setTimeout(() => setCopiedKey(''), 1800);
+                    }).catch(() => {});
+                }
+            };
+
+            const activeImg = SETTLEMENT_IMAGES[activeImgIdx];
+
+            return (
+                <div className="max-w-4xl mx-auto space-y-12 py-2 text-slate-800">
+
+                    {/* 第 1 站：頁首標題與兩個關鍵日期（克制白底＋細點識別） */}
+                    <header className="space-y-6 pb-8 border-b border-slate-200">
+                        <div>
+                            <p className="text-sm font-bold text-slate-500 tracking-wide mb-1.5">
+                                115 年度計畫尾端作業指引
+                            </p>
+                            <h2 className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">
+                                合作院所經費結算與核銷
+                            </h2>
+                        </div>
+
+                        <p className="text-base text-slate-600 leading-[1.8]">
+                            本頁整理 115 年度結算重點，只需依序完成「<strong className="text-slate-900">清點與分流</strong> → <strong className="text-slate-900">試算並備妥表單</strong> → <strong className="text-slate-900">先預審再寄正本</strong>」，即可順利完成年度核銷。
+                        </p>
+
+                        <div className="grid sm:grid-cols-2 gap-4" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                            <div className="rounded-2xl bg-white border border-slate-200 p-5">
+                                <div className="flex items-center gap-2 text-sm font-bold text-slate-600 mb-1.5">
+                                    <span className="w-2 h-2 rounded-full bg-red-600"></span>
+                                    民眾簽收截止日
+                                </div>
+                                <div className="text-2xl font-black text-slate-900 mb-1.5">115 年 12 月 31 日（含）</div>
+                                <p className="text-sm text-slate-500 leading-relaxed">
+                                    以民眾在 A01、A02 的「實際簽名日期」為準，逾期簽名恕不核銷。
+                                </p>
+                            </div>
+                            <div className="rounded-2xl bg-white border border-slate-200 p-5">
+                                <div className="flex items-center gap-2 text-sm font-bold text-slate-600 mb-1.5">
+                                    <span className="w-2 h-2 rounded-full bg-teal-700"></span>
+                                    結算完成期限
+                                </div>
+                                <div className="text-2xl font-black text-slate-900 mb-1.5">116 年 1 月 8 日前</div>
+                                <p className="text-sm text-slate-500 leading-relaxed">
+                                    請於期限前完成「線上預審、結餘款匯還（如有）與正本寄回」。
+                                </p>
+                            </div>
+                        </div>
+                    </header>
+
+                    {/* 第 2 站：左圖右文懶人包（單一整合索引卡＋靜謐留白） */}
+                    <section className="space-y-6">
+                        <div>
+                            <h3 className="text-xl font-black text-slate-900 tracking-tight">一、五分鐘看懂結算規則</h3>
+                            <p className="text-base text-slate-500 mt-1 leading-relaxed">
+                                透過「流程圖」掌握全局，也可切換查看「核銷步驟 / 金額試算」，點擊圖片即可放大。
+                            </p>
+                        </div>
+
+                        <div className="rounded-3xl border border-slate-200 bg-slate-50/50 p-5 md:p-7">
+                            <div className="grid lg:grid-cols-12 gap-x-7 gap-y-4 items-start">
+                                {/* 1. 左側：完整 9:16 流程圖 */}
+                                <div className="lg:col-span-6 lg:row-span-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setLightboxIdx(activeImgIdx)}
+                                        className="w-full rounded-2xl overflow-hidden border border-slate-200 bg-white shadow-sm hover:shadow-md transition-all block cursor-zoom-in"
+                                        aria-label="點擊放大檢視流程圖"
+                                    >
+                                        <img
+                                            src={activeImg.src}
+                                            alt={activeImg.title}
+                                            className="w-full h-auto block"
+                                        />
+                                    </button>
+                                </div>
+
+                                {/* 2. 切換器：手機緊跟圖下；桌機落於右欄底部 */}
+                                <div className="lg:col-span-6 lg:col-start-7 lg:row-start-2 lg:self-end">
+                                    <div className="flex items-center gap-1.5 bg-white p-1.5 rounded-xl border border-slate-200">
+                                        {SETTLEMENT_IMAGES.map((img, idx) => (
+                                            <button
+                                                key={img.id}
+                                                type="button"
+                                                onClick={() => setActiveImgIdx(idx)}
+                                                className={`flex-1 py-2.5 px-2 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${activeImgIdx === idx ? 'bg-[#0F2D3E] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}`}
+                                            >
+                                                {img.tabLabel}
+                                            </button>
+                                        ))}
+                                        <button
+                                            type="button"
+                                            onClick={() => setLightboxIdx(activeImgIdx)}
+                                            className="px-3 py-2.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 text-xs sm:text-sm font-bold transition-colors flex-shrink-0 flex items-center gap-1 whitespace-nowrap"
+                                            title="放大檢視"
+                                            aria-label="放大檢視圖片"
+                                        >
+                                            <i className="ph-bold ph-arrows-out-simple"></i>
+                                            <span className="hidden sm:inline">放大</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {/* 3. 右側：統一白色索引列表（去除彩色方塊與多餘邊框） */}
+                                <div className="lg:col-span-6 lg:col-start-7 lg:row-start-1">
+                                    <div className="rounded-2xl border border-slate-200 bg-white divide-y divide-slate-100 overflow-hidden">
+                                        <div className="p-5 md:p-6">
+                                            <div className="flex items-baseline gap-3 mb-1.5">
+                                                <span className="font-mono text-xs font-bold text-slate-400">01</span>
+                                                <h4 className="text-base font-bold text-slate-900">只清點本次尚未核銷的簽收單</h4>
+                                            </div>
+                                            <p className="text-[15px] text-slate-600 leading-relaxed pl-7">
+                                                合計 <strong className="text-slate-800">A01 糞便篩檢</strong> 與 <strong className="text-slate-800">A02 大腸鏡</strong> 未核銷人次；民眾營養費與院所獎勵金分開計算，<strong className="text-slate-900">各為每人次 300 元</strong>。
+                                            </p>
+                                        </div>
+
+                                        <div className="p-5 md:p-6">
+                                            <div className="flex items-baseline gap-3 mb-2">
+                                                <span className="font-mono text-xs font-bold text-slate-400">02</span>
+                                                <h4 className="text-base font-bold text-slate-900">依撥款是否發完，分兩種方式處理</h4>
+                                            </div>
+                                            <div className="space-y-2 text-[15px] text-slate-600 leading-relaxed pl-7">
+                                                <p>
+                                                    <strong className="text-emerald-700">已全數發放：</strong>免重開 B01、免匯款；僅開立 B02 領據即可。
+                                                </p>
+                                                <p>
+                                                    <strong className="text-slate-900">尚有結餘款：</strong>依民眾實領金額<strong className="text-slate-900">重開 B01</strong>（中文大寫＋用印，原單作廢），並將剩餘款項匯還公會。
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div className="p-5 md:p-6">
+                                            <div className="flex items-baseline gap-3 mb-1.5">
+                                                <span className="font-mono text-xs font-bold text-slate-400">03</span>
+                                                <h4 className="text-base font-bold text-slate-900">先傳送電子預審，確認後再寄正本</h4>
+                                            </div>
+                                            <p className="text-[15px] text-slate-600 leading-relaxed pl-7">
+                                                文件掃描或拍照傳至 Email 或官方 LINE，待計畫小組確認無誤再寄出紙本正本，避免退件重複郵寄。
+                                            </p>
+                                        </div>
+
+                                        <div className="p-5 md:p-6 bg-red-50/35 border-l-4 border-l-red-600">
+                                            <div className="flex items-baseline gap-3 mb-1.5">
+                                                <span className="font-mono text-xs font-bold text-red-600">注意</span>
+                                                <h4 className="text-base font-bold text-red-900">結餘款「不可內扣」院所獎勵金</h4>
+                                            </div>
+                                            <p className="text-[15px] text-slate-700 leading-relaxed pl-10">
+                                                兩者分屬不同核銷項目。請先<strong className="text-red-800">全額匯還結餘款</strong>，公會核對無誤後會<strong className="text-slate-900">另行撥付</strong> B02 院所獎勵金。
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* 第 3 站：結算試算機（素雅財務傳票風格，與第三區同調性） */}
+                    <section className="space-y-6">
+                        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                            <div>
+                                <h3 className="text-xl font-black text-slate-900 tracking-tight">二、經費結算試算機</h3>
+                                <p className="text-base text-slate-500 mt-1 leading-relaxed">
+                                    輸入本次撥款與簽收人次，立即產出 B01 中文大寫、B02 金額與匯還明細。
+                                </p>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => { setReceivedInput('15000'); setFitCountInput('50'); setColoCountInput('0'); }}
+                                    className="px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-sm font-medium transition-colors"
+                                >
+                                    範例：全數發放
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => { setReceivedInput('15000'); setFitCountInput('20'); setColoCountInput('0'); }}
+                                    className="px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-sm font-medium transition-colors"
+                                >
+                                    範例：尚有結餘
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="rounded-3xl border border-slate-200 bg-white overflow-hidden">
+                            {/* 上半部：統一輸入列 */}
+                            <div className="p-6 md:p-8 bg-slate-50/60 border-b border-slate-200 grid sm:grid-cols-3 gap-5">
+                                <div>
+                                    <label className="block text-sm font-bold text-slate-700 mb-2">
+                                        1. 本次已收撥款
+                                    </label>
+                                    <div className="relative">
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            step="300"
+                                            value={receivedInput}
+                                            onChange={(e) => setReceivedInput(e.target.value)}
+                                            className="w-full pl-4 pr-10 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 outline-none font-mono text-xl font-black text-slate-900"
+                                        />
+                                        <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">元</span>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-bold text-slate-700 mb-2">
+                                        2. A01 糞篩未核銷
+                                    </label>
+                                    <div className="relative">
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            value={fitCountInput}
+                                            onChange={(e) => setFitCountInput(e.target.value)}
+                                            className="w-full pl-4 pr-12 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 outline-none font-mono text-xl font-black text-slate-900"
+                                        />
+                                        <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">人次</span>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-bold text-slate-700 mb-2">
+                                        3. A02 大腸鏡未核銷
+                                    </label>
+                                    <div className="relative">
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            value={coloCountInput}
+                                            onChange={(e) => setColoCountInput(e.target.value)}
+                                            className="w-full pl-4 pr-12 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 outline-none font-mono text-xl font-black text-slate-900"
+                                        />
+                                        <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">人次</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* 中段：靜謐單行結論 ＋ 表單版本切換 */}
+                            <div className="px-6 md:px-8 py-4 bg-white border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                                <div className="flex items-center gap-2.5 text-[15px] font-bold text-slate-800">
+                                    <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${
+                                        statusType === 'surplus' ? 'bg-amber-600' :
+                                        statusType === 'exact' ? 'bg-emerald-600' :
+                                        statusType === 'advance' ? 'bg-slate-700' : 'bg-slate-300'
+                                    }`}></span>
+                                    <span>
+                                        {statusType === 'surplus' && `試算結果：合計 ${totalCount} 人次（實發 ${patientActualAmount.toLocaleString()} 元），尚有結餘款 ${balanceAmount.toLocaleString()} 元須全額匯還，並重開 B01。`}
+                                        {statusType === 'exact' && `試算結果：合計 ${totalCount} 人次（實發 ${patientActualAmount.toLocaleString()} 元），已全數發放完畢，免重開 B01、免匯款。`}
+                                        {statusType === 'advance' && `試算結果：實發 ${patientActualAmount.toLocaleString()} 元已超出撥款（代墊 ${Math.abs(balanceAmount).toLocaleString()} 元），免匯還，請先送預審確認撥補。`}
+                                        {statusType === 'empty' && '請於上方輸入撥款金額與簽收人次，或點選右上角範例帶入。'}
+                                    </span>
+                                </div>
+                                <DocTypeToggle docSubTab={docSubTab} setDocSubTab={setDocSubTab} />
+                            </div>
+
+                            {/* 下半部：3 行克制明細表 */}
+                            <div className="divide-y divide-slate-100" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                {/* Row 1: B01 */}
+                                <div className="px-6 md:px-8 py-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                    <div className="space-y-1.5">
+                                        <div className="text-base font-bold text-slate-900">B01 受試者營養費撥款確認單</div>
+                                        <p className="text-sm text-slate-500 leading-relaxed">
+                                            {statusType === 'exact'
+                                                ? '撥款已全數發放，沿用原單即可，無需重開。'
+                                                : '請依民眾實領金額重新開立，以中文大寫填寫並用印（原單退回或作廢）。'}
+                                        </p>
+                                        <div className="pt-1">
+                                            <InlineFormLinks formId="B01" docSubTab={docSubTab} />
+                                        </div>
+                                    </div>
+                                    <div className="md:text-right flex-shrink-0">
+                                        {statusType === 'exact' ? (
+                                            <span className="text-xl font-black text-emerald-700">免重開</span>
+                                        ) : (
+                                            <div className="space-y-1.5">
+                                                <div className="text-2xl font-black text-slate-900 font-mono">
+                                                    重開 {patientActualAmount.toLocaleString()} <span className="text-sm font-bold text-slate-500">元</span>
+                                                </div>
+                                                <div className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1">
+                                                    <span className="text-sm font-medium text-slate-700">大寫：{toChineseCurrency(patientActualAmount)}</span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => copyText(toChineseCurrency(patientActualAmount), 'b01')}
+                                                        className="text-xs font-bold text-slate-600 hover:text-slate-900 underline"
+                                                    >
+                                                        {copiedKey === 'b01' ? '已複製' : '複製'}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Row 2: B02 */}
+                                <div className="px-6 md:px-8 py-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                    <div className="space-y-1.5">
+                                        <div className="text-base font-bold text-slate-900">B02 院所獎勵金領據</div>
+                                        <p className="text-sm text-slate-500 leading-relaxed">
+                                            依實際簽收 {totalCount} 人次 × 300 元開立，由公會核對後另行撥付。
+                                        </p>
+                                        {clinicRewardAmount > 20000 && (
+                                            <p className="text-sm font-bold text-red-700 leading-relaxed">
+                                                提醒：B02 單張金額上限 20,000 元，請拆分為 {Math.ceil(clinicRewardAmount / 20000)} 張開立。
+                                            </p>
+                                        )}
+                                        <div className="pt-1">
+                                            <InlineFormLinks formId="B02" docSubTab={docSubTab} />
+                                        </div>
+                                    </div>
+                                    <div className="md:text-right flex-shrink-0 space-y-1.5">
+                                        <div className="text-2xl font-black text-slate-900 font-mono">
+                                            {clinicRewardAmount.toLocaleString()} <span className="text-sm font-bold text-slate-500">元</span>
+                                        </div>
+                                        <div className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1">
+                                            <span className="text-sm font-medium text-slate-700">大寫：{toChineseCurrency(clinicRewardAmount)}</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => copyText(toChineseCurrency(clinicRewardAmount), 'b02')}
+                                                className="text-xs font-bold text-slate-600 hover:text-slate-900 underline"
+                                            >
+                                                {copiedKey === 'b02' ? '已複製' : '複製'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Row 3: 應匯還公會 */}
+                                <div className="px-6 md:px-8 py-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                    <div className="space-y-2 flex-1">
+                                        <div className="text-base font-bold text-slate-900">應匯還公會結餘款（本次撥款 − 民眾實領）</div>
+                                        {statusType === 'surplus' ? (
+                                            <div className="space-y-2">
+                                                <p className="text-sm font-bold text-red-700">請全額匯還，切勿自行扣除 B02 院所獎勵金。</p>
+                                                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-sm text-slate-600 leading-relaxed space-y-1 max-w-xl">
+                                                    <div>玉山銀行（808）東台南分行 ｜ 戶名：社團法人台南市醫師公會</div>
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <span>帳號：</span>
+                                                        <strong className="font-mono text-base text-slate-900">{BANK_INFO.account}</strong>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => copyText(BANK_INFO.account, 'bank')}
+                                                            className="text-xs font-bold text-slate-600 hover:text-slate-900 underline"
+                                                        >
+                                                            {copiedKey === 'bank' ? '已複製帳號' : '複製帳號'}
+                                                        </button>
+                                                    </div>
+                                                    <div className="text-xs text-slate-500">匯款後請透過官方 LINE 回報「匯款帳號後五碼」及「匯款時間」。</div>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <p className="text-sm text-slate-500 leading-relaxed">
+                                                無需匯還款項，完成文件送審即可。
+                                            </p>
+                                        )}
+                                    </div>
+                                    <div className="md:text-right flex-shrink-0">
+                                        <div className={`text-2xl font-black font-mono ${statusType === 'surplus' ? 'text-red-700' : 'text-emerald-700'}`}>
+                                            {(statusType === 'surplus' ? balanceAmount : 0).toLocaleString()} <span className="text-sm font-bold">元</span>
+                                        </div>
+                                        <span className="text-sm font-medium text-slate-500">
+                                            {statusType === 'surplus' ? '116/1/8 前完成匯還' : '免匯款'}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* 第 4 站：文件備齊與寄送（去花俏、留白清單式排版） */}
+                    <section className="space-y-6">
+                        <div>
+                            <h3 className="text-xl font-black text-slate-900 tracking-tight">三、表單下載與送審寄件資訊</h3>
+                            <p className="text-base text-slate-500 mt-1 leading-relaxed">
+                                備齊下列文件後，請依「先電子預審、確認後再寄正本」順序辦理。
+                            </p>
+                        </div>
+
+                        {/* 表單下載清單：全寬單列對齊，避免半欄擠壓換行 */}
+                        <div className="rounded-3xl border border-slate-200 bg-white overflow-hidden">
+                            <div className="px-6 md:px-8 py-4 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                                <h4 className="text-base font-bold text-slate-900">核銷應備文件</h4>
+                                <DocTypeToggle docSubTab={docSubTab} setDocSubTab={setDocSubTab} />
+                            </div>
+
+                            <div className="divide-y divide-slate-100">
+                                {/* Row 1: A01 / A02 */}
+                                <div className="px-6 md:px-8 py-5">
+                                    <div>
+                                        <div className="text-base font-bold text-slate-900">民眾簽收單正本（A01 / A02）</div>
+                                        <p className="text-sm text-slate-500 mt-0.5">須由民眾於 115/12/31（含）前親簽；若有塗改請於修改處旁簽章</p>
+                                    </div>
+                                </div>
+
+                                {/* Row 2: B03 */}
+                                <div className="px-6 md:px-8 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                    <div>
+                                        <div className="text-base font-bold text-slate-900">院所送件清單（B03）</div>
+                                        <p className="text-sm text-slate-500 mt-0.5">彙整當次送件張數與金額明細</p>
+                                    </div>
+                                    <InlineFormLinks formId="B03" docSubTab={docSubTab} />
+                                </div>
+
+                                {/* Row 3: 寄件信封封面 */}
+                                <div className="px-6 md:px-8 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                    <div>
+                                        <div className="text-base font-bold text-slate-900">統一寄件信封封面</div>
+                                        <p className="text-sm text-slate-500 mt-0.5">加速公會收件與核對分類</p>
+                                    </div>
+                                    <InlineFormLinks formId="envelope" docSubTab={docSubTab} />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* 送審與寄件：兩欄簡潔對照，無多餘外框與撞色 */}
+                        <div className="rounded-3xl border border-slate-200 bg-slate-50/50 p-6 md:p-8 grid md:grid-cols-2 gap-8">
+                            <div className="space-y-2.5">
+                                <div className="text-xs font-bold uppercase tracking-wider text-slate-400">STEP 1</div>
+                                <h4 className="text-base font-bold text-slate-900">先傳送電子預審（掃描或拍照，擇一即可）</h4>
+                                <div className="text-[15px] text-slate-600 leading-relaxed space-y-1.5 pt-1">
+                                    <div className="flex flex-wrap items-center gap-x-2">
+                                        <span className="text-slate-500">電子信箱：</span>
+                                        <a href={`mailto:${MAILING_INFO.email}`} className="font-mono font-bold text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-600">
+                                            {MAILING_INFO.email}
+                                        </a>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-x-2">
+                                        <span className="text-slate-500">官方 LINE：</span>
+                                        <a href={MAILING_INFO.lineUrl} target="_blank" rel="noopener noreferrer" className="font-bold text-teal-700 underline decoration-teal-300 underline-offset-4 hover:decoration-teal-600">
+                                            {MAILING_INFO.lineName}（{MAILING_INFO.lineId}）
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="space-y-2.5 md:border-l md:border-slate-200 md:pl-8">
+                                <div className="text-xs font-bold uppercase tracking-wider text-slate-400">STEP 2</div>
+                                <h4 className="text-base font-bold text-slate-900">確認無誤後，寄出紙本正本</h4>
+                                <div className="text-[15px] text-slate-600 leading-relaxed space-y-1 pt-1">
+                                    <div className="font-bold text-slate-900">
+                                        {MAILING_INFO.zip} {MAILING_INFO.address}
+                                        <button
+                                            type="button"
+                                            onClick={() => copyText(`${MAILING_INFO.zip} ${MAILING_INFO.address}`, 'addr')}
+                                            className="ml-2 text-xs font-medium text-slate-500 hover:text-slate-900 underline"
+                                        >
+                                            {copiedKey === 'addr' ? '已複製' : '複製地址'}
+                                        </button>
+                                    </div>
+                                    <div>{MAILING_INFO.recipient}</div>
+                                    <div className="text-slate-500">聯絡電話：<span className="font-mono text-slate-700">{MAILING_INFO.phone}</span></div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* Lightbox 放大檢視 Modal（Portal 掛載於 body，蓋過頂部導航列且圖片最大化） */}
+                    {lightboxIdx !== null && ReactDOM.createPortal(
+                        <div
+                            className="fixed inset-0 z-[9999] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6"
+                            onClick={() => setLightboxIdx(null)}
+                        >
+                            {/* 頂部浮動控制列 */}
+                            <div
+                                className="fixed top-4 right-4 sm:top-6 sm:right-6 flex items-center gap-2 z-10"
+                                onClick={(e) => e.stopPropagation()}
+                            >
+                                <span className="hidden sm:inline-block px-3 py-1.5 rounded-full bg-white/15 text-white text-sm font-bold backdrop-blur-md">
+                                    {SETTLEMENT_IMAGES[lightboxIdx].tabLabel}（{lightboxIdx + 1} / {SETTLEMENT_IMAGES.length}）
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => setLightboxIdx((lightboxIdx - 1 + SETTLEMENT_IMAGES.length) % SETTLEMENT_IMAGES.length)}
+                                    className="w-10 h-10 rounded-full bg-white/95 hover:bg-white text-slate-800 shadow-lg flex items-center justify-center transition-transform hover:scale-105"
+                                    aria-label="上一張"
+                                >
+                                    <i className="ph-bold ph-caret-left text-lg"></i>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setLightboxIdx((lightboxIdx + 1) % SETTLEMENT_IMAGES.length)}
+                                    className="w-10 h-10 rounded-full bg-white/95 hover:bg-white text-slate-800 shadow-lg flex items-center justify-center transition-transform hover:scale-105"
+                                    aria-label="下一張"
+                                >
+                                    <i className="ph-bold ph-caret-right text-lg"></i>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setLightboxIdx(null)}
+                                    className="w-10 h-10 rounded-full bg-white/95 hover:bg-red-50 text-slate-800 hover:text-red-600 shadow-lg flex items-center justify-center transition-transform hover:scale-105"
+                                    aria-label="關閉"
+                                >
+                                    <i className="ph-bold ph-x text-lg"></i>
+                                </button>
+                            </div>
+
+                            {/* 最大化圖片本體（無多餘白條與深藍外框） */}
+                            <img
+                                src={SETTLEMENT_IMAGES[lightboxIdx].src}
+                                alt={SETTLEMENT_IMAGES[lightboxIdx].title}
+                                onClick={(e) => e.stopPropagation()}
+                                className="max-h-[92vh] max-w-[94vw] w-auto h-auto object-contain rounded-2xl shadow-2xl"
+                            />
+                        </div>,
+                        document.body
+                    )}
+                </div>
+            );
+        };
+
         // --- Shared Header ---
         const Header = ({ title, subtitle, themeColor, onMenuClick }) => (
             <header className={`bg-white shadow-sm sticky top-0 z-50 border-b-4 border-${themeColor}-500 transition-all`}>
@@ -520,7 +1246,7 @@
             useEffect(() => {
                 const hash = window.location.hash.substring(1);
                 if (hash) {
-                    const validSections = ['sop', 'money', 'docs', 'qa'];
+                    const validSections = ['settlement115', 'sop', 'money', 'docs', 'qa'];
                     if (validSections.includes(hash)) {
                         setActiveSection(hash);
                     }
@@ -542,8 +1268,9 @@
             }, []);
 
             const sidebarItems = [
+                { id: 'settlement115', label: '115年度結算', icon: 'ph-calculator', tag: '1/8截止', highlight: true },
                 { id: 'sop', label: '執行作業 SOP', icon: 'ph-clipboard-text' },
-                { id: 'money', label: '經費與核銷', icon: 'ph-currency-circle-dollar', highlight: true },
+                { id: 'money', label: '經費與核銷', icon: 'ph-currency-circle-dollar' },
                 { id: 'docs', label: '表單與寄送', icon: 'ph-files' },
                 { id: 'qa', label: '必做任務與 QA', icon: 'ph-question' },
             ];
@@ -593,6 +1320,9 @@
 
             const handleNavClick = (id) => {
                 setActiveSection(id);
+                if (window.history && window.history.replaceState) {
+                    window.history.replaceState(null, '', `#${id}`);
+                }
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             };
 
@@ -611,10 +1341,7 @@
                         isOpen={isGlobalNavOpen}
                         onClose={() => setIsGlobalNavOpen(false)}
                         activeSection={activeSection}
-                        onSectionChange={(id) => {
-                            setActiveSection(id);
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
+                        onSectionChange={handleNavClick}
                     />
 
                     <div className="max-w-[1536px] mx-auto px-4 md:px-8 py-8 flex flex-col md:flex-row gap-8 min-h-[calc(100vh-160px)]">
@@ -634,11 +1361,20 @@
                                                 ${activeSection === item.id
                                                     ? 'bg-blue-500 text-white shadow-md'
                                                     : 'text-gray-600 hover:bg-slate-100 bg-slate-50 md:bg-transparent'} 
-                                                ${item.highlight && activeSection !== item.id ? 'bg-orange-50 text-orange-600 border border-orange-200' : ''}`}
+                                                ${item.highlight && activeSection !== item.id ? 'bg-teal-50 text-teal-800 border border-teal-200 hover:bg-teal-100/70' : ''}`}
                                         >
                                             <i className={`ph-fill ${item.icon} text-xl md:text-2xl mr-3 md:mr-4`}></i>
                                             <span className="font-bold text-base md:text-lg">{item.label}</span>
-                                            {item.highlight && <span className="ml-auto w-2.5 h-2.5 bg-orange-500 rounded-full animate-ping hidden md:block"></span>}
+                                            {item.tag && (
+                                                <span className={`ml-auto text-[11px] font-black px-2 py-0.5 rounded-full whitespace-nowrap ${
+                                                    activeSection === item.id
+                                                        ? 'bg-white/25 text-white'
+                                                        : 'bg-teal-600 text-white'
+                                                }`}>
+                                                    {item.tag}
+                                                </span>
+                                            )}
+                                            {item.highlight && !item.tag && <span className="ml-auto w-2.5 h-2.5 bg-orange-500 rounded-full animate-ping hidden md:block"></span>}
                                         </button>
                                     ))}
                                 </nav>
@@ -742,28 +1478,15 @@
                                             <div className="pt-4 space-y-3">
                                                 <span className="inline-block text-xs font-black text-orange-700 bg-orange-100 px-3 py-1 rounded-lg uppercase tracking-wider">民眾簽署用</span>
 
-                                                <DocDropdown
-                                                    icon="ph-file-text"
-                                                    label="A01 民眾FOBT簽收單"
-                                                    color="orange"
-                                                    options={[
-                                                        { name: "紙本簽名通用版", url: "https://drive.google.com/file/d/1M3pEVWqnisWfgbUb-CmCDnVHaPscwM2I/view?usp=drive_link" },
-                                                        { name: "病人標籤貼 / 無須填電話", url: "https://drive.google.com/file/d/19ygxpEjvDb_3-cU8KK9zZnQ2ujsDdIf0/view?usp=drive_link" },
-                                                        { name: "病人標籤貼 / 填電話", url: "https://drive.google.com/file/d/14K6GKTywYpRyTEOeWK2phBzWZuB3G32a/view?usp=drive_link" },
-                                                        { name: "有框QRCode框 / 病人標籤貼 / 無須填電話", url: "https://drive.google.com/file/d/19ygxpEjvDb_3-cU8KK9zZnQ2ujsDdIf0/view?usp=drive_link" }
-                                                    ]}
-                                                />
-
-                                                <DocDropdown
-                                                    icon="ph-file-text"
-                                                    label="A02 民眾大腸鏡簽收單"
-                                                    color="orange"
-                                                    options={[
-                                                        { name: "紙本簽名通用版", url: "https://drive.google.com/file/d/1yUxTCCXwuruxn14bStgH3lJ38lSTLZKN/view?usp=drive_link" },
-                                                        { name: "病人標籤貼 / 無須填電話", url: "https://drive.google.com/file/d/1fb7aqSARVKPDx-KCn7vhGBxXfgAGuLfA/view?usp=drive_link" },
-                                                        { name: "病人標籤貼 / 填電話", url: "https://drive.google.com/file/d/1GFkZKbHsEir8hN0Ix87hJ8Ow6BeEgEqo/view?usp=drive_link" }
-                                                    ]}
-                                                />
+                                                {SIGN_FORMS.map(sf => (
+                                                    <DocDropdown
+                                                        key={sf.id}
+                                                        icon="ph-file-text"
+                                                        label={sf.label}
+                                                        color="orange"
+                                                        options={sf.options}
+                                                    />
+                                                ))}
                                             </div>
                                         </div>
                                     </div>
@@ -773,6 +1496,14 @@
 
                         {/* Main Content Area */}
                         <main className="flex-1 bg-white rounded-2xl shadow-sm p-5 md:p-8 min-h-[600px]">
+
+                            {/* SECTION: 115年度結算 */}
+                            {activeSection === 'settlement115' && (
+                                <Settlement115Section
+                                    docSubTab={docSubTab}
+                                    setDocSubTab={setDocSubTab}
+                                />
+                            )}
 
                             {/* SECTION: SOP */}
                             {activeSection === 'sop' && (
