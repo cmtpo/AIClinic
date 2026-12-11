@@ -661,13 +661,26 @@
 
                     {/* 第 1 站：頁首標題與兩個關鍵日期（克制白底＋細點識別） */}
                     <header className="space-y-6 pb-8 border-b border-slate-200">
-                        <div>
-                            <p className="text-sm font-bold text-slate-500 tracking-wide mb-1.5">
-                                115 年度計畫尾端作業指引
-                            </p>
-                            <h2 className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">
-                                合作院所經費結算與核銷
-                            </h2>
+                        <div className="space-y-3">
+                            <div>
+                                <p className="text-sm font-bold text-slate-500 tracking-wide mb-1.5">
+                                    115 年度計畫尾端作業指引
+                                </p>
+                                <h2 className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">
+                                    合作院所經費結算與核銷
+                                </h2>
+                            </div>
+                            <div className="inline-flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-200/80 px-3.5 py-2 text-sm text-amber-950">
+                                <i className="ph-fill ph-warning-circle text-amber-600 text-base flex-shrink-0"></i>
+                                <span>
+                                    <strong className="text-amber-900">醫院院所提醒：</strong>
+                                    各醫院結算與請款流程不盡相同，建議直接致電{' '}
+                                    <a href="tel:06-2083662" className="font-mono font-bold text-amber-900 underline decoration-amber-400 underline-offset-2 hover:text-amber-700">
+                                        06-2083662
+                                    </a>{' '}
+                                    由專人協助對接服務。
+                                </span>
+                            </div>
                         </div>
 
                         <p className="text-base text-slate-600 leading-[1.8]">
@@ -977,21 +990,24 @@
                                         <div className="text-base font-bold text-slate-900">應匯還公會結餘款（本次撥款 − 民眾實領）</div>
                                         {statusType === 'surplus' ? (
                                             <div className="space-y-2">
-                                                <p className="text-sm font-bold text-red-700">請全額匯還，切勿自行扣除 B02 院所獎勵金。</p>
-                                                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-sm text-slate-600 leading-relaxed space-y-1 max-w-xl">
-                                                    <div>玉山銀行（808）東台南分行 ｜ 戶名：社團法人台南市醫師公會</div>
-                                                    <div className="flex flex-wrap items-center gap-2">
-                                                        <span>帳號：</span>
-                                                        <strong className="font-mono text-base text-slate-900">{BANK_INFO.account}</strong>
+                                                <p className="text-sm font-bold text-red-700">
+                                                    請務必先經計畫小組確認金額與領據等文件無誤後，再開始匯還作業。
+                                                </p>
+                                                <div className="w-fit max-w-full rounded-xl bg-slate-50 border border-slate-200 p-4 text-base text-slate-700 leading-relaxed space-y-1.5">
+                                                    <div className="font-bold text-slate-800">{BANK_INFO.bank}</div>
+                                                    <div className="font-bold text-slate-800">戶名：{BANK_INFO.holder}</div>
+                                                    <div className="flex flex-wrap items-center gap-2.5 py-0.5">
+                                                        <span className="font-bold text-slate-700">帳號：</span>
+                                                        <strong className="font-mono text-lg md:text-xl font-black text-slate-900 tracking-wide">{BANK_INFO.account}</strong>
                                                         <button
                                                             type="button"
                                                             onClick={() => copyText(BANK_INFO.account, 'bank')}
-                                                            className="text-xs font-bold text-slate-600 hover:text-slate-900 underline"
+                                                            className="px-2.5 py-0.5 rounded-md bg-white border border-slate-300 text-sm font-bold text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors"
                                                         >
                                                             {copiedKey === 'bank' ? '已複製帳號' : '複製帳號'}
                                                         </button>
                                                     </div>
-                                                    <div className="text-xs text-slate-500">匯款後請透過官方 LINE 回報「匯款帳號後五碼」及「匯款時間」。</div>
+                                                    <div className="text-sm md:text-[15px] font-medium text-slate-700">匯款後請透過官方 LINE 回報「匯款帳號後五碼」及「匯款時間」。</div>
                                                 </div>
                                             </div>
                                         ) : (
@@ -1063,7 +1079,7 @@
                             <div className="space-y-2.5">
                                 <div className="text-xs font-bold uppercase tracking-wider text-slate-400">STEP 1</div>
                                 <h4 className="text-base font-bold text-slate-900">先傳送電子預審（掃描或拍照，擇一即可）</h4>
-                                <div className="text-[15px] text-slate-600 leading-relaxed space-y-1.5 pt-1">
+                                <div className="text-base text-slate-600 leading-relaxed space-y-1.5 pt-1">
                                     <div className="flex flex-wrap items-center gap-x-2">
                                         <span className="text-slate-500">電子信箱：</span>
                                         <a href={`mailto:${MAILING_INFO.email}`} className="font-mono font-bold text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-600">
@@ -1082,19 +1098,12 @@
                             <div className="space-y-2.5 md:border-l md:border-slate-200 md:pl-8">
                                 <div className="text-xs font-bold uppercase tracking-wider text-slate-400">STEP 2</div>
                                 <h4 className="text-base font-bold text-slate-900">確認無誤後，寄出紙本正本</h4>
-                                <div className="text-[15px] text-slate-600 leading-relaxed space-y-1 pt-1">
+                                <div className="text-base text-slate-600 leading-relaxed space-y-1.5 pt-1">
                                     <div className="font-bold text-slate-900">
                                         {MAILING_INFO.zip} {MAILING_INFO.address}
-                                        <button
-                                            type="button"
-                                            onClick={() => copyText(`${MAILING_INFO.zip} ${MAILING_INFO.address}`, 'addr')}
-                                            className="ml-2 text-xs font-medium text-slate-500 hover:text-slate-900 underline"
-                                        >
-                                            {copiedKey === 'addr' ? '已複製' : '複製地址'}
-                                        </button>
                                     </div>
                                     <div>{MAILING_INFO.recipient}</div>
-                                    <div className="text-slate-500">聯絡電話：<span className="font-mono text-slate-700">{MAILING_INFO.phone}</span></div>
+                                    <div className="text-slate-500">聯絡電話：<span className="font-mono font-bold text-slate-700">{MAILING_INFO.phone}</span></div>
                                 </div>
                             </div>
                         </div>
